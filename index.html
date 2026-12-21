@@ -25,6 +25,8 @@ label{font-weight:600}input{border-width:2px}
 .sum{border-radius:10px;border-left-width:10px}.sum:has(.bad){border-color:var(--bad)}.sum:has(.good){border-color:var(--good)}
 th{background:#3b3a98;color:#fff}tbody tr:nth-child(even){background:color-mix(in srgb,var(--accent) 12%,transparent)}
 td.bad,td.good{font-weight:700}#add{background:#5b2bd9;color:#fff;border:0;padding:10px 16px}
+select,textarea{font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:6px;padding:7px;width:100%}
+#send{display:inline-block;background:#5b2bd9;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none}
 </style></head><body><main>
 <h1>Echo Hours Calculator</h1>
 <div class="set">
@@ -37,6 +39,10 @@ td.bad,td.good{font-weight:700}#add{background:#5b2bd9;color:#fff;border:0;paddi
 <div class="sum" id="sum" aria-live="polite"></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>Leave days</th><th>Extra hours</th><th>Worked</th><th>vs target</th><th>Cover needed</th><th>Hours after cover</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 <p><button id="add">Add teammate</button></p>
+<h2>Email the team report</h2>
+<div class="set"><label>Lead or manager email<input type="email" id="mail"></label></div>
+<p><textarea id="report" rows="8" readonly aria-label="Report text"></textarea></p>
+<p><a id="send" target="_blank" rel="noopener">Open email draft</a></p>
 <p>Worked = (weekdays − holidays − leave days) × hours per day + extra hours. Cover needed splits the team’s shortfall equally among all teammates, including those who took leave.</p>
 </main>
 <script>
@@ -58,7 +64,18 @@ w.forEach((h,i)=>{$('a'+i).textContent=f(h+share(i));const diff=h-s.target;$('w'
 $('v'+i).textContent=(diff>0?'+':'')+f(diff);$('v'+i).className=diff<0?'bad':'good';
 $('c'+i).textContent=short?'+'+share(i)+' h':'–'});
 $('sum').innerHTML=`${days} working days, ${f(days*s.hpd)} standard hours<b class="${short?'bad':'good'}">${Math.floor(avg+1e-9)} h average</b>${short?`Team is ${whole} hours short of a ${s.target} h average.<b class="good">${Math.floor((total+whole)/n+1e-9)} h average after adding ${rem?base+' to '+(base+1):base} h per person</b>`:'Target average is met.'}`;
-save()}
+report();save()}
+function report(){
+const mail=s.boss||'';if(document.activeElement!==$('mail'))$('mail').value=mail;
+const[y,m]=s.month.split('-'),title='Echo hours team report, '+new Date(y,m-1,1).toLocaleString('en',{month:'long',year:'numeric'});
+const days=Math.max(0,weekdays()-M().hol),n=s.team.length,mon=new Date(y,m-1,1).toLocaleString('en',{month:'long',year:'numeric'});
+let leave=0,extra=0,total=0,after=0;
+const lines=s.team.map((name,i)=>{const d=D(i),h=Math.max(0,days-d.leave)*s.hpd+d.extra,c=parseInt($('c'+i).textContent)||0;leave+=d.leave;extra+=d.extra;total+=h;after+=h+c;
+return `${i+1}. ${name}\n   Leave: ${d.leave} days | Extra: ${d.extra} h | Worked: ${$('w'+i).textContent} h\n   To cover: ${c} h | After cover: ${$('a'+i).textContent} h${h+c<s.target?' (below target)':''}`});
+const n1=n||1,gap=Math.ceil(Math.max(0,s.target*n-total)-1e-9);
+const text=`Hi,\n\nHere is the Echo team’s leave and hours summary for ${mon}.\n\nTEAM SUMMARY\nTeam size: ${n}\nStandard hours: ${f(days*s.hpd)} (${days} working days × ${s.hpd} h)\nTarget average: ${s.target} h per person (${f(s.target*n)} h team)\nTotal leave: ${leave} days\nExtra hours logged: ${f(extra)} h\nCurrent total: ${f(total)} h (average ${Math.floor(total/n1*10)/10} h)\nShortfall: ${gap} h\nTotal after cover: ${f(after)} h (average ${Math.floor(after/n1*10)/10} h)\n\nINDIVIDUAL DETAILS\n${lines.join('\n\n')}\n\n${gap?`The ${gap} h shortfall is split across all ${n} members.`:'The team meets the target, so no cover is needed.'}\n\nRegards,`;
+$('report').value=text;
+$('send').href='mailto:'+encodeURIComponent(mail).replace('%40','@')+'?subject='+encodeURIComponent(title)+'&body='+encodeURIComponent(text)}
 function draw(){
 const y=s.month.slice(0,4);$('year').value=y;$('months').innerHTML='';
 ['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>{const k=y+'-'+String(i+1).padStart(2,'0'),b=document.createElement('button');
@@ -67,7 +84,7 @@ $('rows').innerHTML='';
 s.team.forEach((name,i)=>{const r=$('rows').insertRow();
 r.innerHTML=`<td><input aria-label="Name"></td><td><input type="number" min="0" step="0.5" aria-label="Leave days"></td><td><input type="number" step="1" aria-label="Extra hours"></td><td id="w${i}"></td><td id="v${i}"></td><td id="c${i}"></td><td id="a${i}"></td><td><button aria-label="Remove">✕</button></td>`;
 const[a,b,c]=r.querySelectorAll('input');a.value=name;b.value=D(i).leave;c.value=D(i).extra;
-a.oninput=()=>{s.team[i]=a.value;save()};
+a.oninput=()=>{s.team[i]=a.value;report();save()};
 b.oninput=()=>{D(i).leave=Math.max(0,+b.value);calc()};
 c.oninput=()=>{D(i).extra=+c.value;calc()};
 r.querySelector('button').onclick=()=>{s.team.splice(i,1);Object.values(s.months).forEach(m=>m.d.splice(i,1));draw()}});
@@ -76,6 +93,7 @@ $('year').onchange=e=>{const y=+e.target.value;if(y>=1900&&y<=2200){s.month=y+s.
 $('hol').oninput=e=>{M().hol=Math.max(0,+e.target.value);calc()};
 $('hpd').oninput=e=>{s.hpd=+e.target.value;calc()};
 $('target').oninput=e=>{s.target=+e.target.value;calc()};
+$('mail').oninput=e=>{s.boss=e.target.value.trim();report();save()};
 $('add').onclick=()=>{s.team.push('Teammate '+(s.team.length+1));draw()};
 draw();
 </script></body></html>
