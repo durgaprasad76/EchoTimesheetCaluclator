@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Echo Hours Calculator</title>
+<meta name="claude:search" content="Echo Hours Calculator, a monthly team leave and working hours calculator. Enter each teammate’s leave days and extra hours to see the team average against a target and how much others need to cover.">
+<style>
+:root{--bg:#f3f6f8;--card:#fff;--ink:#16303d;--line:#cbd8df;--accent:#0b7285;--bad:#b4232f;--good:#1f7a43;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1d24;--card:#172a33;--ink:#e5eef2;--line:#34505c;--accent:#4cc3d6;--bad:#ff8c94;--good:#6fd597;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1d24;--card:#172a33;--ink:#e5eef2;--line:#34505c;--accent:#4cc3d6;--bad:#ff8c94;--good:#6fd597;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 14px}h1{font-size:1.5rem;margin:0 0 14px}
+.set{display:flex;flex-wrap:wrap;gap:10px}label{display:grid;gap:4px;flex:1 1 130px}
+input,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px;min-width:0;width:100%}
+button{width:auto;cursor:pointer;color:var(--accent)}
+.sum{margin:16px 0;padding:14px;border-left:5px solid var(--accent);background:var(--card)}.sum b{font-size:1.8rem;display:block}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{padding:5px;text-align:left;border-bottom:1px solid var(--line)}
+td input[type=number]{width:75px}.bad{color:var(--bad)}.good{color:var(--good)}
+h1{background:linear-gradient(100deg,#5b2bd9,#c2257a,#d9480f);color:#fff;padding:18px;border-radius:12px}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:6px;margin:12px 0}
+.months button{width:100%;border:0;border-top:5px solid hsl(var(--h) 75% 50%);background:var(--card);color:var(--ink)}
+.months button[aria-pressed=true]{background:hsl(var(--h) 70% 32%);color:#fff;font-weight:700}
+.months small{display:block}
+label{font-weight:600}input{border-width:2px}
+.set label:nth-child(1) input{border-color:#7c4dff}.set label:nth-child(2) input{border-color:#e64980}.set label:nth-child(3) input{border-color:#f08c00}.set label:nth-child(4) input{border-color:#0ca678}
+.sum{border-radius:10px;border-left-width:10px}.sum:has(.bad){border-color:var(--bad)}.sum:has(.good){border-color:var(--good)}
+th{background:#3b3a98;color:#fff}tbody tr:nth-child(even){background:color-mix(in srgb,var(--accent) 12%,transparent)}
+td.bad,td.good{font-weight:700}#add{background:#5b2bd9;color:#fff;border:0;padding:10px 16px}
+</style></head><body><main>
+<h1>Echo Hours Calculator</h1>
+<div class="set">
+<label>Year<input type="number" id="year" min="1900" max="2200"></label>
+<label>Public holidays (weekdays)<input type="number" id="hol" min="0"></label>
+<label>Hours per day<input type="number" id="hpd" min="1" step="0.5"></label>
+<label>Target average hours<input type="number" id="target" min="0"></label>
+</div>
+<div class="months" id="months"></div>
+<div class="sum" id="sum" aria-live="polite"></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>Leave days</th><th>Extra hours</th><th>Worked</th><th>vs target</th><th>Cover needed</th><th>Hours after cover</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p><button id="add">Add teammate</button></p>
+<p>Worked = (weekdays − holidays − leave days) × hours per day + extra hours. Cover needed splits the team’s shortfall equally among all teammates, including those who took leave.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id),KEY='teamhours';
+const now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+let s={month:cur,hpd:8,target:160,months:{},team:['Teammate 1','Teammate 2','Teammate 3']};
+try{Object.assign(s,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+const M=()=>s.months[s.month]||(s.months[s.month]={hol:0,d:[]});
+const D=i=>M().d[i]||(M().d[i]={leave:0,extra:0});
+const f=n=>Math.round(n);
+function weekdays(key=s.month){const[y,m]=key.split('-').map(Number);let c=0;for(let d=1;d<=new Date(y,m,0).getDate();d++){const w=new Date(y,m-1,d).getDay();if(w&&w<6)c++}return c}
+function calc(){
+const days=Math.max(0,weekdays()-M().hol),n=s.team.length;
+const w=s.team.map((_,i)=>Math.max(0,days-D(i).leave)*s.hpd+D(i).extra);
+const total=w.reduce((a,b)=>a+b,0),avg=n?total/n:0,short=Math.max(0,s.target*n-total);
+const whole=Math.ceil(short-1e-9),base=n?Math.floor(whole/n):0,rem=n?whole%n:0,share=i=>base+(i<rem?1:0);
+w.forEach((h,i)=>{$('a'+i).textContent=f(h+share(i));const diff=h-s.target;$('w'+i).textContent=f(h);
+$('v'+i).textContent=(diff>0?'+':'')+f(diff);$('v'+i).className=diff<0?'bad':'good';
+$('c'+i).textContent=short?'+'+share(i)+' h':'–'});
+$('sum').innerHTML=`${days} working days, ${f(days*s.hpd)} standard hours<b class="${short?'bad':'good'}">${Math.floor(avg+1e-9)} h average</b>${short?`Team is ${whole} hours short of a ${s.target} h average.<b class="good">${Math.floor((total+whole)/n+1e-9)} h average after adding ${rem?base+' to '+(base+1):base} h per person</b>`:'Target average is met.'}`;
+save()}
+function draw(){
+const y=s.month.slice(0,4);$('year').value=y;$('months').innerHTML='';
+['January','February','March','April','May','June','July','August','September','October','November','December'].forEach((name,i)=>{const k=y+'-'+String(i+1).padStart(2,'0'),b=document.createElement('button');
+b.style.setProperty('--h',i*30);b.setAttribute('aria-pressed',k===s.month);b.innerHTML=name+'<small>'+weekdays(k)+' weekdays</small>';b.onclick=()=>{s.month=k;draw()};$('months').append(b)});$('hol').value=M().hol;$('hpd').value=s.hpd;$('target').value=s.target;
+$('rows').innerHTML='';
+s.team.forEach((name,i)=>{const r=$('rows').insertRow();
+r.innerHTML=`<td><input aria-label="Name"></td><td><input type="number" min="0" step="0.5" aria-label="Leave days"></td><td><input type="number" step="1" aria-label="Extra hours"></td><td id="w${i}"></td><td id="v${i}"></td><td id="c${i}"></td><td id="a${i}"></td><td><button aria-label="Remove">✕</button></td>`;
+const[a,b,c]=r.querySelectorAll('input');a.value=name;b.value=D(i).leave;c.value=D(i).extra;
+a.oninput=()=>{s.team[i]=a.value;save()};
+b.oninput=()=>{D(i).leave=Math.max(0,+b.value);calc()};
+c.oninput=()=>{D(i).extra=+c.value;calc()};
+r.querySelector('button').onclick=()=>{s.team.splice(i,1);Object.values(s.months).forEach(m=>m.d.splice(i,1));draw()}});
+calc()}
+$('year').onchange=e=>{const y=+e.target.value;if(y>=1900&&y<=2200){s.month=y+s.month.slice(4);draw()}};
+$('hol').oninput=e=>{M().hol=Math.max(0,+e.target.value);calc()};
+$('hpd').oninput=e=>{s.hpd=+e.target.value;calc()};
+$('target').oninput=e=>{s.target=+e.target.value;calc()};
+$('add').onclick=()=>{s.team.push('Teammate '+(s.team.length+1));draw()};
+draw();
+</script></body></html>
